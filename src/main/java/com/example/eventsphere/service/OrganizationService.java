@@ -95,6 +95,11 @@ public class OrganizationService {
             throw new RuntimeException("You already own an organization. Multiple organizations are not allowed in the current plan.");
         }
 
+        // A team member belongs to someone else's organization and must not create a second one.
+        if (organizationMemberRepository.existsByUserId(currentUser.getId())) {
+            throw new RuntimeException("You already belong to an organization.");
+        }
+
         Organization newOrg = new Organization();
         newOrg.setName(request.getName());
         newOrg.setEmail(request.getEmail());
@@ -226,7 +231,9 @@ public class OrganizationService {
         }
         OrganizationMember member = organizationMemberRepository.findByOrganizationIdAndUserId(organizationId, currentUser.getId())
                 .orElseThrow(() -> new RuntimeException("You are not a member of this organization."));
-
+        if (member.getRole() != OrgRole.OWNER) {
+            throw new RuntimeException("Only Organization Owners can view the wallet.");
+        }
         // Fetch all transactions, newest first
         List<WalletTransactions> transactions = walletRepository.findByOrganizationIdOrderByCreatedAtDesc(organizationId);
 

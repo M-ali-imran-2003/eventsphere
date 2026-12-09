@@ -47,4 +47,9 @@ public interface DeviceTokenRepository extends JpaRepository<DeviceToken, UUID> 
     @Transactional
     @Query("DELETE FROM DeviceToken d WHERE d.token IN :tokens")
     int purgeTokens(@Param("tokens") Collection<String> tokens);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM DeviceToken d WHERE d.userId = :userId")
+    int deleteByUserId(@Param("userId") UUID userId);
 }

@@ -319,6 +319,23 @@ public class TicketService {
         return "If tickets exist for this email, they have been sent to your inbox.";
     }
 
+    /** OWNER or TEAM_MEMBER of the event's (active) organization. Used for check-in. */
+    private void verifyEventMember(UUID eventId, User user) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new RuntimeException("Event not found."));
+
+        Organization org = organizationRepository.findById(event.getOrganizationId())
+                .orElseThrow(() -> new RuntimeException("Organization not found"));
+
+        if (!org.getStatus().equals(AppStatus.ACTIVE)) {
+            throw new RuntimeException("Organization is not active");
+        }
+
+        organizationMemberRepository
+                .findByOrganizationIdAndUserId(org.getId(), user.getId())
+                .orElseThrow(() -> new RuntimeException("Access denied."));
+    }
+
     private void verifyEventOwnership(UUID eventId, User user) {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new RuntimeException("Event not found."));
@@ -406,8 +423,7 @@ public class TicketService {
     @Transactional
     public ScanTicketResponse checkInTicket(UUID eventId, ScanTicketRequest req) {
         User currentUser = SecurityUtil.getCurrentUser();
-        verifyEventOwnership(eventId, currentUser); // reuse existing helper — organizer must own this event
-
+        verifyEventMember(eventId, currentUser); // OWNER or TEAM_MEMBER of the event's organization may check in
         AttendeeTicket ticket = ticketRepository.findByQrCodeHash(req.getQrCodeHash())
                 .orElseThrow(() -> new RuntimeException("Invalid QR code."));
 
