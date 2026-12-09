@@ -15,4 +15,9 @@ public interface OrganizationMemberRepository extends JpaRepository<Organization
 
     // Checks if the user belongs to ANY org (Used to block duplicate creations)
     boolean existsByUserIdAndRole(UUID userId, OrgRole role);
+
+    List<OrganizationMember> findByOrganizationId(UUID organizationId);
+
+    // True for owners AND team members: a user may belong to one organization only.
+    boolean existsByUserId(UUID userId);
 }

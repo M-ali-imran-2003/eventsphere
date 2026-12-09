@@ -5,6 +5,7 @@ import com.example.eventsphere.dto.MyTicketResponse;
 import com.example.eventsphere.dto.OrderSummaryResponse;
 import com.example.eventsphere.entity.*;
 import com.example.eventsphere.enums.AppStatus;
+import com.example.eventsphere.enums.OrgRole;
 import com.example.eventsphere.mapper.GenericMapper;
 import com.example.eventsphere.repository.*;
 import com.example.eventsphere.utils.SecurityUtil;
@@ -145,5 +146,9 @@ public class OrderService {
                 .findByOrganizationIdAndUserId(org.getId(), user.getId())
                 .orElseThrow(() -> new RuntimeException("Access denied."));
 
+        // Order and revenue data is OWNER-only; TEAM_MEMBERs can view events and check in tickets.
+        if (member.getRole() != OrgRole.OWNER) {
+            throw new RuntimeException("Only Organization Owners can view orders.");
+        }
     }
 }

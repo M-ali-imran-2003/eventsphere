@@ -105,5 +105,9 @@ public class AnalyticsService {
                 .findByOrganizationIdAndUserId(org.getId(), user.getId())
                 .orElseThrow(() -> new RuntimeException("Access denied."));
 
+        // Revenue and sales analytics are OWNER-only; TEAM_MEMBERs can view events and check in tickets.
+        if (member.getRole() != OrgRole.OWNER) {
+            throw new RuntimeException("Only Organization Owners can view analytics.");
+        }
     }
 }
