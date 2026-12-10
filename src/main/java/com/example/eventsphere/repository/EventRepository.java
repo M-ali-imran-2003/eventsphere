@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +20,8 @@ import java.util.UUID;
 public interface EventRepository extends JpaRepository<Event, UUID> {
     List<Event> findByStartDateTimeBetween(LocalDateTime startDateTime, LocalDateTime endDateTime);
 
+    // Events in the given statuses starting inside [from, to] (used by the "starting soon" push job).
+    List<Event> findByStatusInAndStartDateTimeBetween(Collection<EventStatus> statuses, LocalDateTime from, LocalDateTime to);
     // Add to EventRepository.java
 
     // Finds events between two times where a specific reminder boolean is FALSE

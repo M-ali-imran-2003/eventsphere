@@ -18,6 +18,7 @@ public interface OrganizationMemberRepository extends JpaRepository<Organization
 
     List<OrganizationMember> findByOrganizationId(UUID organizationId);
 
+    List<OrganizationMember> findByOrganizationIdAndRole(UUID organizationId, OrgRole role);
     // True for owners AND team members: a user may belong to one organization only.
     boolean existsByUserId(UUID userId);
 }

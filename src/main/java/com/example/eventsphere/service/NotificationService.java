@@ -70,6 +70,11 @@ public class NotificationService {
         deliver(userIds, title, body, data);
     }
 
+    /** Synchronous multi-user variant for callers that are ALREADY on an async thread (event listeners). */
+    public SendResult sendToUsersNow(Collection<UUID> userIds, String title, String body, Map<String, String> data) {
+        return deliver(userIds, title, body, data);
+    }
+
     /** Synchronous variant (used by the test endpoint, which must return how many were sent). */
     public SendResult sendNow(UUID userId, String title, String body, Map<String, String> data) {
         if (userId == null) {
