@@ -1,18 +1,21 @@
 package com.example.eventsphere.service;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.security.SecureRandom;
 import java.time.Duration;
-import java.util.Random;
 
 @Slf4j
 @Service
 public class OtpService {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final int MAX_WRONG_ATTEMPTS = 5;
+    private static final String ATTEMPTS_PREFIX = "otp-attempts:";
 
     private final StringRedisTemplate redisTemplate;
     private final int otpExpirationMinutes;
@@ -23,32 +26,43 @@ public class OtpService {
         this.otpExpirationMinutes = otpExpirationMinutes;
     }
 
-    // 1. Generate a 6-digit code and save it to Redis
+    // 1. Generate a 6-digit code (cryptographically secure) and save it to Redis
     public String generateAndSaveOtp(String email) {
-        // Generate a random 6-digit number (e.g., 045921)
-        String otp = String.format("%06d", new Random().nextInt(999999));
+        String otp = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
 
-        // Save to Redis with a strict 10-minute Time-To-Live (TTL)
         redisTemplate.opsForValue().set(email, otp, Duration.ofMinutes(otpExpirationMinutes));
+        redisTemplate.delete(ATTEMPTS_PREFIX + email); // a new code starts with a fresh attempt counter
 
         log.info("Generated new OTP for {}, expires in {} minutes", email, otpExpirationMinutes);
         return otp;
     }
 
-    // 2. Verify the code the user typed in
+    // 2. Verify the code the user typed in. After 5 wrong guesses the code is destroyed.
     public boolean verifyOtp(String email, String inputOtp) {
-        // Look up the email in our Redis notepad
         String savedOtp = redisTemplate.opsForValue().get(email);
 
-        // If the code exists AND matches what the user typed...
         if (savedOtp != null && savedOtp.equals(inputOtp)) {
-            // Success! Delete the note immediately so it can't be reused
             redisTemplate.delete(email);
+            redisTemplate.delete(ATTEMPTS_PREFIX + email);
             log.info("OTP successfully verified and deleted for {}", email);
             return true;
         }
 
-        // If it doesn't match, or if it expired
+        if (savedOtp != null) {
+            // A code exists and the guess was wrong: count it.
+            String attemptsKey = ATTEMPTS_PREFIX + email;
+            Long attempts = redisTemplate.opsForValue().increment(attemptsKey);
+            if (attempts != null && attempts == 1L) {
+                redisTemplate.expire(attemptsKey, Duration.ofMinutes(otpExpirationMinutes));
+            }
+            if (attempts != null && attempts >= MAX_WRONG_ATTEMPTS) {
+                redisTemplate.delete(email);
+                redisTemplate.delete(attemptsKey);
+                log.warn("OTP for {} destroyed after {} wrong attempts", email, MAX_WRONG_ATTEMPTS);
+                throw new RuntimeException("Too many incorrect attempts. Please request a new code.");
+            }
+        }
+
         log.warn("Invalid or expired OTP attempt for {}", email);
         return false;
     }

@@ -9,6 +9,7 @@ import com.example.eventsphere.utils.JwtUtil;
 // === NEW IMPORTS FOR YOUR LOGGING FILTER ===
 import com.example.eventsphere.filter.RequestLoggingFilter;
 import com.example.eventsphere.utils.SecurityUtil;
+import com.example.eventsphere.service.AuthAbuseGuard;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,8 @@ class AuthControllerTest {
     @MockitoBean
     private AuthService authService;
 
+    @MockitoBean
+    private AuthAbuseGuard authAbuseGuard;
     // === THE JWT MOCKS ===
     @MockitoBean
     private JwtAuthenticationFilter jwtAuthenticationFilter;

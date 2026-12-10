@@ -29,7 +29,7 @@ public class RateLimiter {
         }
     }
 
-    /** @return 0 if the request is allowed, otherwise the seconds until the window resets. */
+    /** Counts this request. @return 0 if allowed, otherwise the seconds until the window resets. */
     public long check(String key, int limit, Duration window) {
         try {
             Long count = redis.opsForValue().increment(key);
@@ -49,6 +49,43 @@ public class RateLimiter {
         } catch (Exception e) {
             log.warn("Rate limiter unavailable, allowing request: {}", e.getMessage());
             return 0;
+        }
+    }
+
+    // ---------- failure counters (e.g. failed logins): count only failures, block after N ----------
+
+    /** @return 0 if fewer than maxFailures failures are recorded, otherwise the seconds until the block ends. */
+    public long blockedFor(String key, int maxFailures) {
+        try {
+            String value = redis.opsForValue().get(key);
+            if (value == null || Long.parseLong(value) < maxFailures) {
+                return 0;
+            }
+            Long ttl = redis.getExpire(key, TimeUnit.SECONDS);
+            return (ttl == null || ttl <= 0) ? 1 : ttl;
+        } catch (Exception e) {
+            log.warn("Failure counter unavailable, allowing request: {}", e.getMessage());
+            return 0;
+        }
+    }
+
+    public void recordFailure(String key, Duration window) {
+        try {
+            Long count = redis.opsForValue().increment(key);
+            Long ttl = redis.getExpire(key, TimeUnit.SECONDS);
+            if (count != null && (count == 1L || ttl == null || ttl < 0)) {
+                redis.expire(key, window);
+            }
+        } catch (Exception e) {
+            log.warn("Failure counter unavailable: {}", e.getMessage());
+        }
+    }
+
+    public void clear(String key) {
+        try {
+            redis.delete(key);
+        } catch (Exception e) {
+            log.warn("Failure counter unavailable: {}", e.getMessage());
         }
     }
 }
