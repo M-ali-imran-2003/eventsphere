@@ -14,6 +14,8 @@ import com.example.eventsphere.utils.SecurityUtil;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.example.eventsphere.event.OrganizationStatusChangedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -33,14 +35,15 @@ public class OrganizationService {
     private final OrganizationMemberRepository organizationMemberRepository;
     private final FileService fileService;
     private final WalletTransactionRepository walletRepository;
-
+    private final ApplicationEventPublisher eventPublisher;
     @Autowired
-    public OrganizationService(GenericMapper mapper, OrganizationRepository organizationRepository, OrganizationMemberRepository organizationMemberRepository, FileService fileService, WalletTransactionRepository walletRepository) {
+    public OrganizationService(GenericMapper mapper, OrganizationRepository organizationRepository, OrganizationMemberRepository organizationMemberRepository, FileService fileService, WalletTransactionRepository walletRepository, ApplicationEventPublisher eventPublisher) {
         this.mapper = mapper;
         this.organizationRepository = organizationRepository;
         this.organizationMemberRepository = organizationMemberRepository;
         this.fileService = fileService;
         this.walletRepository = walletRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<OrganizationListDTO> getAllOrganization() {
@@ -56,10 +59,18 @@ public class OrganizationService {
 
     public void changeOrganizationStatus(ChangeAppStatusDTO status, UUID id) {
         Organization organization = organizationRepository.findById(id).orElseThrow(() -> new RuntimeException("Organization Not Found with ID: " + id));
+        AppStatus previousStatus = organization.getStatus();
         if (status.getStatus() != null && !status.getStatus().name().isBlank()) {
             organization.setStatus(status.getStatus());
         }
         organizationRepository.save(organization);
+
+        // Tell the owner(s) only when the status really changed. This method is not @Transactional and
+        // save() has already committed, so the listener runs right away (fallbackExecution) and async.
+        if (organization.getStatus() != null && organization.getStatus() != previousStatus) {
+            eventPublisher.publishEvent(new OrganizationStatusChangedEvent(
+                    organization.getId(), organization.getName(), organization.getStatus()));
+        }
     }
 
     @Transactional

@@ -12,9 +12,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.context.ApplicationEventPublisher;
+import com.example.eventsphere.event.CheckoutCompletedEvent;
 import com.example.eventsphere.event.RagIndexRequestedEvent;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.Optional;
 
@@ -94,6 +97,8 @@ public class CheckoutService {
         // ==========================================
 
         BigDecimal totalAmount = BigDecimal.ZERO;
+        List<CheckoutCompletedEvent.SoldOutTier> soldOutTiers = new ArrayList<>();
+        int ticketsPurchasedForEvent = 0;
 
         for (CheckoutRequest.TicketSelection selection : request.getTicketSelections()) {
             TicketTier tier = tierRepository.findById(selection.getTierId())
@@ -109,6 +114,12 @@ public class CheckoutService {
             int newSold = tier.getQuantitySold() + selection.getQuantity();
             if (newSold >= tier.getTotalCapacity()) {
                 tierSoldOut = true;
+                if (eventId.equals(tier.getEventId())) {
+                    soldOutTiers.add(new CheckoutCompletedEvent.SoldOutTier(tier.getId(), tier.getTierName()));
+                }
+            }
+            if (eventId.equals(tier.getEventId())) {
+                ticketsPurchasedForEvent += selection.getQuantity();
             }
             tier.setQuantitySold(newSold);
             tierRepository.saveAndFlush(tier);
@@ -234,6 +245,10 @@ public class CheckoutService {
 
         walletRepository.saveAndFlush(walletTx);
         ticketService.generateAndSendTickets(savedOrder, buyer, isNewUser, rawTempPassword);
+
+        // Push notifications (and later the WebSocket SALE message): delivered only AFTER the commit.
+        int totalTicketsInOrder = request.getTicketSelections().stream().mapToInt(CheckoutRequest.TicketSelection::getQuantity).sum();
+        publishCheckoutCompleted(event, savedOrder, buyerName, totalTicketsInOrder, ticketsPurchasedForEvent, soldOutTiers);
         log.info("Checkout successful! Order ID generated: {}", savedOrder.getId());
 
         return CheckoutResponse.builder()
@@ -244,6 +259,48 @@ public class CheckoutService {
                 .totalTickets(request.getTicketSelections().stream().mapToInt(CheckoutRequest.TicketSelection::getQuantity).sum())
                 .receiptEmail(buyer.getEmail())
                 .build();
+    }
+
+    /**
+     * Builds ONE event describing the finished checkout. It is published inside the transaction but only
+     * delivered AFTER_COMMIT, and any problem here is swallowed so a notification can never break a purchase.
+     */
+    private void publishCheckoutCompleted(Event event, Order order, String buyerName, int ticketsInOrder,
+                                          int ticketsOfThisEvent, List<CheckoutCompletedEvent.SoldOutTier> soldOutTiers) {
+        try {
+            long capacity = 0;
+            long soldAfter = 0;
+            for (TicketTier t : tierRepository.findByEventId(event.getId())) {
+                capacity += t.getTotalCapacity() == null ? 0 : t.getTotalCapacity();
+                soldAfter += t.getQuantitySold() == null ? 0 : t.getQuantitySold();
+            }
+            long soldBefore = soldAfter - ticketsOfThisEvent;
+
+            // "Almost full" = total sold crosses 90% of total capacity, only on the transition.
+            boolean crossedAlmostFull = capacity > 0
+                    && soldBefore * 100 < capacity * 90
+                    && soldAfter * 100 >= capacity * 90;
+            int soldPercent = capacity > 0 ? (int) (soldAfter * 100 / capacity) : 0;
+            log.info("Event {} totals after order {}: {}/{} sold ({}%), crossedAlmostFull={}",
+                    event.getId(), order.getOrderReference(), soldAfter, capacity, soldPercent, crossedAlmostFull);
+            eventPublisher.publishEvent(new CheckoutCompletedEvent(
+                    event.getId(),
+                    event.getOrganizationId(),
+                    event.getTitle(),
+                    order.getId(),
+                    order.getOrderReference(),
+                    buyerName,
+                    ticketsInOrder,
+                    order.getTotalAmount(),
+                    List.copyOf(soldOutTiers),
+                    soldAfter,
+                    capacity,
+                    crossedAlmostFull,
+                    soldPercent));
+        } catch (Exception e) {
+            log.error("Could not publish checkout notification event for order {}: {}",
+                    order.getOrderReference(), e.getMessage());
+        }
     }
 
 }
