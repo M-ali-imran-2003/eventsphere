@@ -4,6 +4,7 @@ import com.example.eventsphere.dto.*;
 import com.example.eventsphere.entity.User;
 import com.example.eventsphere.repository.UserRepository;
 import com.example.eventsphere.security.TokenBlackList;
+import com.example.eventsphere.service.AuthAbuseGuard;
 import com.example.eventsphere.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -23,19 +24,37 @@ public class AuthController {
 
     private final AuthService authService;
 
-    public AuthController(AuthService authService){
+    private final AuthAbuseGuard authAbuseGuard;
+
+    public AuthController(AuthService authService, AuthAbuseGuard authAbuseGuard){
         this.authService = authService;
+        this.authAbuseGuard = authAbuseGuard;
     }
 
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
-        // No Try-Catch! If it fails, GlobalExceptionHandler returns the 400 Bad Request.
-        return ResponseEntity.ok(authService.loginUser(request.getUsername(), request.getPassword()));
+    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request, HttpServletRequest http) {
+        authAbuseGuard.assertLoginAllowed(http, request.getUsername());
+        try {
+            LoginResponse response = authService.loginUser(request.getUsername(), request.getPassword());
+            authAbuseGuard.recordLoginSuccess(http, request.getUsername());
+            return ResponseEntity.ok(response);
+        } catch (RuntimeException e) {
+            authAbuseGuard.recordLoginFailure(http, request.getUsername());
+            throw e; // GlobalExceptionHandler still returns the same 400 as before
+        }
     }
 
     @PostMapping("/admin/login")
-    public ResponseEntity<LoginResponse> adminLogin(@RequestBody LoginRequest request) {
-        return ResponseEntity.ok(authService.loginAdmin(request.getUsername(), request.getPassword()));
+    public ResponseEntity<LoginResponse> adminLogin(@RequestBody LoginRequest request, HttpServletRequest http) {
+        authAbuseGuard.assertLoginAllowed(http, request.getUsername());
+        try {
+            LoginResponse response = authService.loginAdmin(request.getUsername(), request.getPassword());
+            authAbuseGuard.recordLoginSuccess(http, request.getUsername());
+            return ResponseEntity.ok(response);
+        } catch (RuntimeException e) {
+            authAbuseGuard.recordLoginFailure(http, request.getUsername());
+            throw e;
+        }
     }
 
     @PostMapping("/logout")
@@ -46,6 +65,7 @@ public class AuthController {
 
     @PostMapping("/signup/initiate")
     public ResponseEntity<String> initiateSignup(@Valid @RequestBody SignupRequest request) {
+        authAbuseGuard.enforceOtpSendLimit(request.getEmail());
         authService.initiateSignup(request);
         return ResponseEntity.ok("Verification code sent to your email.");
     }
@@ -85,6 +105,7 @@ public class AuthController {
 
     @PostMapping("/forgot-password/initiate")
     public ResponseEntity<String> initiateForgotPassword(@Valid @RequestBody ForgotPasswordInitiateRequest request) {
+        authAbuseGuard.enforceOtpSendLimit(request.getEmail());
         authService.initiateForgotPassword(request);
         return ResponseEntity.ok("OTP has been sent");
     }
