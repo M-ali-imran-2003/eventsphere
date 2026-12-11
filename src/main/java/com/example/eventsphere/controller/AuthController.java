@@ -107,7 +107,7 @@ public class AuthController {
     public ResponseEntity<String> initiateForgotPassword(@Valid @RequestBody ForgotPasswordInitiateRequest request) {
         authAbuseGuard.enforceOtpSendLimit(request.getEmail());
         authService.initiateForgotPassword(request);
-        return ResponseEntity.ok("OTP has been sent");
+        return ResponseEntity.ok("If an account exists for this email, an OTP has been sent.");
     }
 
     @PostMapping("/forgot-password/verify")

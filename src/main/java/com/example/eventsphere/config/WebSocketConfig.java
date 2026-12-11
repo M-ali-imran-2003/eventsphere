@@ -8,10 +8,13 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
+import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 
 /**
  * STOMP over plain WebSocket at /ws (compatible with stomp_dart_client). Only active when websocket.enabled=true.
@@ -25,14 +28,17 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final WebSocketAuthInterceptor authInterceptor;
     private final WebSocketHandshakeInterceptor handshakeInterceptor;
+    private final LiveSessionRegistry liveSessionRegistry;
     private final String[] allowedOrigins;
     private final ThreadPoolTaskScheduler heartbeatScheduler;
 
     public WebSocketConfig(WebSocketAuthInterceptor authInterceptor,
                            WebSocketHandshakeInterceptor handshakeInterceptor,
+                           LiveSessionRegistry liveSessionRegistry,
                            @Value("${websocket.allowed-origins:}") String[] allowedOrigins) {
         this.authInterceptor = authInterceptor;
         this.handshakeInterceptor = handshakeInterceptor;
+        this.liveSessionRegistry = liveSessionRegistry;
         this.allowedOrigins = allowedOrigins;
 
         // Dedicated scheduler for STOMP heartbeats, separate from your @Scheduled jobs.
@@ -68,7 +74,21 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
         registration.setMessageSizeLimit(16 * 1024)        // clients only send CONNECT/SUBSCRIBE frames
                 .setSendTimeLimit(15_000)                  // drop clients too slow to receive
-                .setSendBufferSizeLimit(512 * 1024);
+                .setSendBufferSizeLimit(512 * 1024)
+                // Track open sockets so they can be closed when a user loses access.
+                .addDecoratorFactory(handler -> new WebSocketHandlerDecorator(handler) {
+                    @Override
+                    public void afterConnectionEstablished(WebSocketSession session) throws Exception {
+                        liveSessionRegistry.sessionOpened(session);
+                        super.afterConnectionEstablished(session);
+                    }
+
+                    @Override
+                    public void afterConnectionClosed(WebSocketSession session, CloseStatus closeStatus) throws Exception {
+                        liveSessionRegistry.sessionClosed(session.getId());
+                        super.afterConnectionClosed(session, closeStatus);
+                    }
+                });
     }
 
     @PreDestroy

@@ -10,6 +10,7 @@ import com.example.eventsphere.enums.OrgRole;
 import com.example.eventsphere.enums.UserRole;
 import com.example.eventsphere.enums.UserStatus;
 import com.example.eventsphere.event.TeamMemberCredentialsEvent;
+import com.example.eventsphere.event.UserAccessRevokedEvent;
 import com.example.eventsphere.repository.DeviceTokenRepository;
 import com.example.eventsphere.repository.OrganizationMemberRepository;
 import com.example.eventsphere.repository.UserRepository;
@@ -138,7 +139,7 @@ public class TeamMemberService {
 
         OrganizationMember member = findTeamMember(organizationId, memberId);
         memberRepository.delete(member);
-
+        eventPublisher.publishEvent(new UserAccessRevokedEvent(member.getUserId(), "Removed from organization"));
         // They must stop receiving this organization's push notifications.
         int removedTokens = deviceTokenRepository.deleteByUserId(member.getUserId());
         log.info("Team member {} removed from organization {} by owner {} ({} device token(s) deleted)",
@@ -164,7 +165,7 @@ public class TeamMemberService {
 
         // Old sessions (refresh tokens) die; an old access token expires on its own within minutes.
         tokenService.revokeAllUserTokens(user.getId());
-
+        eventPublisher.publishEvent(new UserAccessRevokedEvent(user.getId(), "Password reset"));
         eventPublisher.publishEvent(new TeamMemberCredentialsEvent(
                 user.getEmail(), user.getName(), org.getName(), user.getUsername(), temporaryPassword, true));
 
