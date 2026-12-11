@@ -5,6 +5,7 @@ import com.example.eventsphere.entity.*;
 import com.example.eventsphere.enums.AppStatus;
 import com.example.eventsphere.enums.OrgRole;
 import com.example.eventsphere.enums.PaymentStatus;
+import com.example.eventsphere.event.TicketCheckedInEvent;
 import com.example.eventsphere.repository.*;
 import com.example.eventsphere.utils.LocationUtil;
 import com.example.eventsphere.utils.SecurityUtil;
@@ -15,6 +16,7 @@ import com.google.zxing.common.BitMatrix;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.scheduling.annotation.Async;
@@ -46,8 +48,9 @@ public class TicketService {
     private final double radiusDistance;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public TicketService(EmailService emailService, @Lazy TicketService self, SpringTemplateEngine templateEngine, AttendeeTicketRepository ticketRepository, EventRepository eventRepository, OrderRepository orderRepository, SponsorRepository sponsorRepository, TicketTierRepository tierRepository, OrganizationRepository organizationRepository, OrganizationMemberRepository organizationMemberRepository, @Value("${distance.radius}") double radiusDistance, UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public TicketService(EmailService emailService, @Lazy TicketService self, SpringTemplateEngine templateEngine, AttendeeTicketRepository ticketRepository, EventRepository eventRepository, OrderRepository orderRepository, SponsorRepository sponsorRepository, TicketTierRepository tierRepository, OrganizationRepository organizationRepository, OrganizationMemberRepository organizationMemberRepository, @Value("${distance.radius}") double radiusDistance, UserRepository userRepository, PasswordEncoder passwordEncoder, ApplicationEventPublisher eventPublisher) {
         this.emailService = emailService;
         this.self = self;
         this.templateEngine = templateEngine;
@@ -61,6 +64,7 @@ public class TicketService {
         this.radiusDistance = radiusDistance;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.eventPublisher = eventPublisher;
     }
 
     @Async
@@ -319,7 +323,9 @@ public class TicketService {
         return "If tickets exist for this email, they have been sent to your inbox.";
     }
 
-    /** OWNER or TEAM_MEMBER of the event's (active) organization. Used for check-in. */
+    /**
+     * OWNER or TEAM_MEMBER of the event's (active) organization. Used for check-in.
+     */
     private void verifyEventMember(UUID eventId, User user) {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new RuntimeException("Event not found."));
@@ -457,6 +463,9 @@ public class TicketService {
 
         TicketTier tier = tierRepository.findById(ticket.getTierId()).orElse(null);
 
+        // Live dashboard: delivered only AFTER the commit, and only when websocket.enabled=true.
+        eventPublisher.publishEvent(new TicketCheckedInEvent(
+                eventId, ticket.getAssignedName(), tier != null ? tier.getTierName() : null, ticket.getCheckInTime()));
         return ScanTicketResponse.builder()
                 .assignedName(ticket.getAssignedName())
                 .tierName(tier != null ? tier.getTierName() : null)

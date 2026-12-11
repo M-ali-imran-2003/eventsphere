@@ -2,9 +2,9 @@ package com.example.eventsphere.filter;
 
 import com.example.eventsphere.entity.User;
 import com.example.eventsphere.enums.UserRole;
+import com.example.eventsphere.security.TokenBlackList;
 import com.example.eventsphere.service.CustomUserDetailsService;
 import com.example.eventsphere.utils.JwtUtil;
-import com.example.eventsphere.security.TokenBlackList;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.security.SignatureException;
@@ -82,10 +82,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } catch (SignatureException | MalformedJwtException ex) {
             log.warn("Invalid JWT signature/format intercepted");
             sendErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid token.");
-        }
-          catch (UsernameNotFoundException ex) {
-                log.warn("Valid token received, but user no longer exists in database.");
-                sendErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED, "User account no longer exists.");
+        } catch (UsernameNotFoundException ex) {
+            log.warn("Valid token received, but user no longer exists in database.");
+            sendErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED, "User account no longer exists.");
         } catch (Exception ex) {
             log.error("Could not set user authentication in security context", ex);
             sendErrorResponse(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Authentication processing error.");
@@ -105,7 +104,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String path = request.getRequestURI();
         // Tell the filter to IGNORE any requests going to the AuthController.
         // We want the Controller to manually read the tokens for these specific routes.
-        return path.startsWith("/api/auth/");
+        // /api/auth/ is read by the controller itself; /ws is authenticated at STOMP CONNECT, not at the HTTP handshake.
+        return path.startsWith("/api/auth/") || path.equals("/ws") || path.startsWith("/ws/");
     }
 
     private void sendErrorResponse(HttpServletResponse response, int status, String detail) throws IOException {
