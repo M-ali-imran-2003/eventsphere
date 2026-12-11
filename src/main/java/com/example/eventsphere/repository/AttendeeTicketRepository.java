@@ -12,7 +12,7 @@ import java.util.UUID;
 
 @Repository
 public interface AttendeeTicketRepository extends JpaRepository<AttendeeTicket, UUID> {
-    
+
     Optional<AttendeeTicket> findByQrCodeHash(String qrCodeHash);
 
     // Fetches all tickets where this user is the assigned attendee
@@ -33,6 +33,15 @@ public interface AttendeeTicketRepository extends JpaRepository<AttendeeTicket, 
     List<AttendeeTicket> findAllTicketsByEventId(@Param("eventId") UUID eventId);
 
     Optional<AttendeeTicket> findByTicketReference(String ticketReference);
+
+    // Tickets of successfully paid orders for one event (live check-in counter).
+    @Query("SELECT COUNT(t) FROM AttendeeTicket t JOIN Order o ON t.orderId = o.id " +
+            "WHERE o.eventId = :eventId AND o.paymentStatus = 'SUCCESS'")
+    long countIssuedByEventId(@Param("eventId") UUID eventId);
+
+    @Query("SELECT COUNT(t) FROM AttendeeTicket t JOIN Order o ON t.orderId = o.id " +
+            "WHERE o.eventId = :eventId AND o.paymentStatus = 'SUCCESS' AND t.isCheckedIn = true")
+    long countCheckedInByEventId(@Param("eventId") UUID eventId);
 
     @Query(
             "SELECT t FROM AttendeeTicket t JOIN Order o ON t.orderId = o.id " +
