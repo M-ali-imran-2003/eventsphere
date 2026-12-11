@@ -215,12 +215,13 @@ public class AuthService {
 
     public void initiateForgotPassword(ForgotPasswordInitiateRequest request) {
         // Find the user. If they don't exist, we throw a generic error to prevent email enumeration.
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("Email not found."));
-
-        if (!user.getStatus().equals(UserStatus.ACTIVE)) {
-            throw new RuntimeException("Account is inactive or suspended.");
+        // Always answer the same way: never reveal whether an email is registered or what state the account is in.
+        Optional<User> found = userRepository.findByEmail(request.getEmail());
+        if (found.isEmpty() || !UserStatus.ACTIVE.equals(found.get().getStatus())) {
+            log.info("Forgot password requested for an unknown or inactive account; no OTP sent.");
+            return;
         }
+        User user = found.get();
 
         // Generate OTP via your OtpService and send via your EmailService
         String otp = otpService.generateAndSaveOtp(user.getEmail());

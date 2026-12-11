@@ -16,10 +16,7 @@ import com.example.eventsphere.event.CheckoutCompletedEvent;
 import com.example.eventsphere.event.RagIndexRequestedEvent;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-import java.util.Optional;
+import java.util.*;
 
 @Slf4j
 @Service
@@ -100,9 +97,20 @@ public class CheckoutService {
         List<CheckoutCompletedEvent.SoldOutTier> soldOutTiers = new ArrayList<>();
         int ticketsPurchasedForEvent = 0;
 
-        for (CheckoutRequest.TicketSelection selection : request.getTicketSelections()) {
-            TicketTier tier = tierRepository.findById(selection.getTierId())
+        // Lock tiers in a fixed order (by id) so two simultaneous checkouts can neither oversell nor deadlock.
+        List<CheckoutRequest.TicketSelection> orderedSelections = new ArrayList<>(request.getTicketSelections());
+        orderedSelections.sort(Comparator.comparing(CheckoutRequest.TicketSelection::getTierId,
+                Comparator.nullsLast(Comparator.naturalOrder())));
+
+        for (CheckoutRequest.TicketSelection selection : orderedSelections) {
+            // FOR UPDATE: waits if another checkout is buying from this tier right now.
+            TicketTier tier = tierRepository.findByIdForUpdate(selection.getTierId())
                     .orElseThrow(() -> new RuntimeException("Ticket Tier Not Found"));
+
+            // A tier of another event must never be bought through this event's checkout.
+            if (!eventId.equals(tier.getEventId())) {
+                throw new RuntimeException("Ticket Tier Not Found");
+            }
 
             // Check capacity
             int availableTickets = tier.getTotalCapacity() - tier.getQuantitySold();

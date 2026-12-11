@@ -46,7 +46,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
     private final TokenBlackList tokenBlackList;
     private final EventRepository eventRepository;
     private final OrganizationAccessService access;
-
+    private final LiveSessionRegistry liveSessionRegistry;
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
@@ -109,7 +109,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
 
         Authentication authentication = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
         accessor.setUser(authentication);
-
+        liveSessionRegistry.bindUser(accessor.getSessionId(), user.getId()); // so the socket can be closed if access is revoked
         Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
         if (sessionAttributes != null) {
             sessionAttributes.put(ATTR_TOKEN_EXPIRES_AT, System.currentTimeMillis() + remainingMs);
