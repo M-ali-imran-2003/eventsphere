@@ -78,7 +78,9 @@ public class SecurityConfig {
                 "http://localhost:3000",
                 "http://localhost:5173",
                 "https://web-eventsphere.vercel.app",
-                "https://admin-eventsphere.vercel.app"
+                "https://admin-eventsphere.vercel.app",
+                "https://app.eventsphere.tech",
+                "https://admin.eventsphere.tech"
         ));
 
         // 2. Explicitly allow standard HTTP methods
