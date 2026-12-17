@@ -102,6 +102,20 @@ public class EmailService {
             log.error("Failed to send broadcast email", e);
         }
     }
+
+    /** Like sendEmailWithAttachment, but lets the caller know when sending fails. */
+    public void sendEmailWithAttachmentOrThrow(String to, String subject, String body, String filename, byte[] bytes)
+            throws Exception {
+        MimeMessage message = javaMailSender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+        helper.setTo(to);
+        helper.setSubject(subject);
+        helper.setText(body);
+        helper.addAttachment(filename, new ByteArrayResource(bytes));
+        helper.setFrom(mailUsername);
+        javaMailSender.send(message);
+    }
+
     public void sendEmailWithAttachment(String to, String subject, String body, String filename, byte[] bytes) {
         try {
 

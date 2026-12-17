@@ -90,7 +90,7 @@ public class SecurityConfig {
 
         // 3. Explicitly allow the headers you actually use (Authorization is critical for your JWTs)
         configuration.setAllowedHeaders(List.of(
-                "Authorization", "Content-Type", "Accept"
+                "Authorization", "Content-Type", "Accept", "Idempotency-Key"
         ));
 
         // 4. Safe to set to true now that origins are locked down

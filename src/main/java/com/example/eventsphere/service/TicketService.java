@@ -74,7 +74,8 @@ public class TicketService {
             Event event = eventRepository.findById(order.getEventId()).orElseThrow();
             List<AttendeeTicket> tickets = ticketRepository.findByOrderId(order.getId()).orElseThrow();
 
-            String greeting = "Hi " + buyer.getName() + ", your payment was successful!";
+            String name = order.getBuyerName() != null ? order.getBuyerName() : buyer.getName();
+            String greeting = "Hi " + name + ", your payment was successful!";
             byte[] pdfBytes = createTicketPdfBytes(order, event, tickets, greeting);
 
             String subject = "Your Tickets for " + event.getTitle();
@@ -88,6 +89,24 @@ public class TicketService {
             log.error("Checkout email failed", e);
         }
     }
+
+    public void sendTicketPdf(UUID orderId) throws Exception {
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        Event event = eventRepository.findById(order.getEventId()).orElseThrow();
+        List<AttendeeTicket> tickets = ticketRepository.findByOrderId(orderId).orElseThrow();
+        String greeting = "Hi " + order.getBuyerName() + ", your payment was successful!";
+        byte[] pdfBytes = createTicketPdfBytes(order, event, tickets, greeting);
+        emailService.sendEmailWithAttachmentOrThrow(order.getBuyerEmail(), "Your Tickets for " + event.getTitle(),
+                "Thank you for your purchase! Your tickets are attached.",
+                "Tickets_" + order.getOrderReference() + ".pdf", pdfBytes);
+    }
+
+    @Async
+    public void sendWelcomeAsync(User buyer, String tempPassword) {
+        sendWelcomeEmail(buyer.getEmail(), buyer.getName(), tempPassword, buyer.getUsername());
+    }
+
+
 
     @Async
     public void resendTicketsAsync(List<AttendeeTicket> tickets, Event event, Order order, String email) {

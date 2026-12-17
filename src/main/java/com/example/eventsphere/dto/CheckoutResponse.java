@@ -14,4 +14,8 @@ public class CheckoutResponse {
     private BigDecimal totalPaid;
     private int totalTickets;
     private String receiptEmail;
+    private BigDecimal subtotal;
+    private BigDecimal discountAmount;
+    private boolean paymentRequired;
+    private String checkoutUrl;
 }

@@ -6,6 +6,7 @@ import com.example.eventsphere.dto.OrderSummaryResponse;
 import com.example.eventsphere.entity.*;
 import com.example.eventsphere.enums.AppStatus;
 import com.example.eventsphere.enums.OrgRole;
+import com.example.eventsphere.enums.PaymentStatus;
 import com.example.eventsphere.mapper.GenericMapper;
 import com.example.eventsphere.repository.*;
 import com.example.eventsphere.utils.SecurityUtil;
@@ -57,28 +58,24 @@ public class OrderService {
         }
         verifyEventOwnership(eventId, currentUser);
         // Fetch all orders for this event
-        List<Order> eventOrders = orderRepository.findByEventId(eventId);
+        List<Order> eventOrders = orderRepository.findByEventId(eventId).stream()
+                .filter(o -> o.getPaymentStatus() == PaymentStatus.SUCCESS
+                        || o.getPaymentStatus() == PaymentStatus.NEEDS_REFUND)
+                .toList();
 
         List<OrderSummaryResponse> responseList = new ArrayList<>();
 
         for (Order order : eventOrders) {
-            // Fetch the buyer details (Silent Registration accounts)
-            String buyerName = "Unknown";
-            String buyerEmail = "Unknown";
-            String buyerCnic = "Unknown";
-            String buyerPhone = "Unknown";
-
-            // Assuming your Order entity has a getBuyerId()
-            var buyerOpt = userRepository.findById(order.getBuyerId());
-            if (buyerOpt.isPresent()) {
-                buyerName = buyerOpt.get().getName();
-                buyerEmail = buyerOpt.get().getEmail();
-                buyerCnic = buyerOpt.get().getCnic();
-                buyerPhone = buyerOpt.get().getPhoneNo();
-
-            }
+            // Details typed for this purchase. Fall back to the account for very old orders.
+            User account = order.getBuyerId() == null ? null
+                    : userRepository.findById(order.getBuyerId()).orElse(null);
+            String buyerName = first(order.getBuyerName(), account == null ? null : account.getName());
+            String buyerEmail = first(order.getBuyerEmail(), account == null ? null : account.getEmail());
+            String buyerCnic = first(order.getBuyerCnic(), account == null ? null : account.getCnic());
+            String buyerPhone = first(order.getBuyerPhone(), account == null ? null : account.getPhoneNo());
 
             responseList.add(OrderSummaryResponse.builder()
+
                     .orderId(order.getId())
                     .orderReference(order.getOrderReference()) // Or getOrderReference() if you added it
                     .buyerName(buyerName)
@@ -113,6 +110,7 @@ public class OrderService {
 
         // 3. Map to DTO
         return orders.stream()
+                .filter(o -> o.getPaymentStatus() == PaymentStatus.SUCCESS)
                 .map(order -> {
                     Event event = eventMap.get(order.getEventId());
                     if (event == null) return null;
@@ -130,6 +128,13 @@ public class OrderService {
                 .sorted(Comparator.comparing(MyOrdersResponse::getCreatedAt))
                 .toList();
     }
+
+    private static String first(String preferred, String fallback) {
+        if (preferred != null) return preferred;
+        return fallback != null ? fallback : "Unknown";
+    }
+
+
 
     private void verifyEventOwnership(UUID eventId, User user) {
         Event event = eventRepository.findById(eventId)

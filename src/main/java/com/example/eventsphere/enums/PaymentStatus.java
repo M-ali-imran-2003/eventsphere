@@ -12,7 +12,10 @@ public enum PaymentStatus {
     SUCCESS("Success"),
     FAILED("Failed"),
     CANCELLED("Cancelled"),
-    REFUNDED("Refunded");
+    REFUNDED("Refunded"),
+    PENDING("Pending"),
+    EXPIRED("Expired"),
+    NEEDS_REFUND("Needs refund");
 
     private final String label;
 
