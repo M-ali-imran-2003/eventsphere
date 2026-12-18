@@ -50,7 +50,7 @@ public class PaymentController {
         JsonNode event = objectMapper.readTree(body);
         // payment.failed needs no action: the buyer can retry until the hold expires
         if ("payment.succeeded".equals(event.path("type").asText())) {
-            paymentService.confirm(event.path("data").path("tracker").asText());
+                        paymentService.confirmFromWebhook(event.path("data").path("tracker").asText());
         }
         return ResponseEntity.ok().build();
     }
