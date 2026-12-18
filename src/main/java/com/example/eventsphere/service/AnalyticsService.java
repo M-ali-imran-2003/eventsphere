@@ -59,24 +59,10 @@ public class AnalyticsService {
         int totalCapacity = tiers.stream().mapToInt(TicketTier::getTotalCapacity).sum();
         int totalTicketsSold = tiers.stream().mapToInt(TicketTier::getQuantitySold).sum();
 
-        // 2. Calculate Revenue & Gate Scans from Orders
-        List<Order> eventOrders = orderRepository.findByEventId(eventId);
-        BigDecimal totalRevenue = BigDecimal.ZERO;
-        int totalCheckedIn = 0;
-
-        for (Order order : eventOrders) {
-            // Only count revenue for successful payments
-            if (order.getPaymentStatus() == PaymentStatus.SUCCESS) {
-                totalRevenue = totalRevenue.add(order.getTotalAmount());
-            }
-
-            // Count how many tickets for this order were scanned at the gate
-            Optional<List<AttendeeTicket>> tickets = ticketRepository.findByOrderId(order.getId());
-            totalCheckedIn += (int) tickets.orElse(List.of())
-                    .stream()
-                    .filter(AttendeeTicket::isCheckedIn)
-                    .count();
-        }
+        // 2. Revenue and gate scans: two summary queries instead of one query per order
+        BigDecimal totalRevenue = orderRepository.sumRevenueByEventId(eventId);
+        if (totalRevenue == null) totalRevenue = BigDecimal.ZERO;
+        int totalCheckedIn = (int) ticketRepository.countCheckedInByEventId(eventId);
 
         int totalPending = totalTicketsSold - totalCheckedIn;
 

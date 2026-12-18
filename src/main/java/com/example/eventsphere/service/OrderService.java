@@ -57,42 +57,39 @@ public class OrderService {
             throw new RuntimeException("Unauthorized. Please log in.");
         }
         verifyEventOwnership(eventId, currentUser);
-        // Fetch all orders for this event
-        List<Order> eventOrders = orderRepository.findByEventId(eventId).stream()
-                .filter(o -> o.getPaymentStatus() == PaymentStatus.SUCCESS
-                        || o.getPaymentStatus() == PaymentStatus.NEEDS_REFUND)
-                .toList();
+        // One light query: only successful and refund-due orders, newest first
+        List<OrderRepository.OrderListRow> rows = orderRepository.findOrderListRows(eventId,
+                List.of(com.example.eventsphere.enums.PaymentStatus.SUCCESS,
+                        com.example.eventsphere.enums.PaymentStatus.NEEDS_REFUND));
 
-        List<OrderSummaryResponse> responseList = new ArrayList<>();
+        // Only old orders can lack the details typed at checkout: load those accounts in ONE query
+        Set<UUID> accountIds = rows.stream()
+                .filter(r -> r.getBuyerId() != null && (r.getBuyerName() == null || r.getBuyerEmail() == null
+                        || r.getBuyerCnic() == null || r.getBuyerPhone() == null))
+                .map(OrderRepository.OrderListRow::getBuyerId)
+                .collect(Collectors.toSet());
+        Map<UUID, User> accounts = accountIds.isEmpty() ? Map.of()
+                : userRepository.findAllById(accountIds).stream()
+                .collect(Collectors.toMap(User::getId, u -> u));
 
-        for (Order order : eventOrders) {
-            // Details typed for this purchase. Fall back to the account for very old orders.
-            User account = order.getBuyerId() == null ? null
-                    : userRepository.findById(order.getBuyerId()).orElse(null);
-            String buyerName = first(order.getBuyerName(), account == null ? null : account.getName());
-            String buyerEmail = first(order.getBuyerEmail(), account == null ? null : account.getEmail());
-            String buyerCnic = first(order.getBuyerCnic(), account == null ? null : account.getCnic());
-            String buyerPhone = first(order.getBuyerPhone(), account == null ? null : account.getPhoneNo());
-
+        List<OrderSummaryResponse> responseList = new ArrayList<>(rows.size());
+        for (OrderRepository.OrderListRow row : rows) {
+            User account = row.getBuyerId() == null ? null : accounts.get(row.getBuyerId());
             responseList.add(OrderSummaryResponse.builder()
-
-                    .orderId(order.getId())
-                    .orderReference(order.getOrderReference()) // Or getOrderReference() if you added it
-                    .buyerName(buyerName)
-                    .buyerEmail(buyerEmail)
-                    .buyerPhone(buyerPhone)
-                    .buyerCnic(buyerCnic)
-                    .totalAmount(order.getTotalAmount())
-                    .paymentStatus(order.getPaymentStatus().name()) // Assuming it's an Enum
-                    .createdAt(order.getCreatedAt())
+                    .orderId(row.getId())
+                    .orderReference(row.getOrderReference())
+                    .buyerName(first(row.getBuyerName(), account == null ? null : account.getName()))
+                    .buyerEmail(first(row.getBuyerEmail(), account == null ? null : account.getEmail()))
+                    .buyerPhone(first(row.getBuyerPhone(), account == null ? null : account.getPhoneNo()))
+                    .buyerCnic(first(row.getBuyerCnic(), account == null ? null : account.getCnic()))
+                    .totalAmount(row.getTotalAmount())
+                    .paymentStatus(row.getPaymentStatus().name())
+                    .createdAt(row.getCreatedAt())
                     .build());
         }
-
-        // Sort dynamically: Newest orders at the top of the list
-        return responseList.stream()
-                .sorted((o1, o2) -> o2.getCreatedAt().compareTo(o1.getCreatedAt()))
-                .toList();
+        return responseList; // already newest first
     }
+
 
     public List<MyOrdersResponse> getMyOrders() {
         User user = userRepository.findByUsername(Objects.requireNonNull(SecurityUtil.getCurrentUser()).getUsername())
