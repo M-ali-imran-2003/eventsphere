@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
-
+import java.util.Collection;
 @Repository
 public interface OrderRepository extends JpaRepository<Order, UUID> {
     List<Order> findByEventId(UUID eventId);
@@ -23,6 +23,26 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     List<Order> findByBuyerId(UUID buyerId);
 
     Optional<Order> findByTransactionReference(String transactionReference);
+
+    /** Light read for the organizer's order list: only the columns the list needs, newest first. */
+    @Query("SELECT o.id AS id, o.orderReference AS orderReference, o.buyerId AS buyerId, o.buyerName AS buyerName, " +
+            "o.buyerEmail AS buyerEmail, o.buyerPhone AS buyerPhone, o.buyerCnic AS buyerCnic, " +
+            "o.totalAmount AS totalAmount, o.paymentStatus AS paymentStatus, o.createdAt AS createdAt " +
+            "FROM Order o WHERE o.eventId = :eventId AND o.paymentStatus IN :statuses ORDER BY o.createdAt DESC")
+    List<OrderListRow> findOrderListRows(@Param("eventId") UUID eventId,
+                                         @Param("statuses") Collection<PaymentStatus> statuses);
+    interface OrderListRow {
+        UUID getId();
+        String getOrderReference();
+        UUID getBuyerId();
+        String getBuyerName();
+        String getBuyerEmail();
+        String getBuyerPhone();
+        String getBuyerCnic();
+        java.math.BigDecimal getTotalAmount();
+        PaymentStatus getPaymentStatus();
+        java.time.LocalDateTime getCreatedAt();
+    }
 
     Optional<Order> findByIdempotencyKey(String idempotencyKey);
 
