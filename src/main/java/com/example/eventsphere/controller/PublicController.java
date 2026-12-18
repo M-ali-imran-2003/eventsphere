@@ -239,10 +239,11 @@ public class PublicController {
     @PostMapping("/checkout/{eventId}")
     public ResponseEntity<CheckoutResponse> processCheckout(
             @PathVariable UUID eventId,
-            @Valid @RequestBody CheckoutRequest request) {
+            @Valid @RequestBody CheckoutRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
 
         // The @Transactional service handles the math, money, and database saves
-        CheckoutResponse result = checkoutService.processCheckout(eventId, request);
+        CheckoutResponse result = checkoutService.processCheckout(eventId, request, idempotencyKey);
 
         // Return a 200 OK with the transaction reference
         return ResponseEntity.ok(result);

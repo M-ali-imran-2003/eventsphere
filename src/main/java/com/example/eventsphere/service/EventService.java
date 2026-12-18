@@ -33,6 +33,7 @@ import java.util.UUID;
 public class EventService {
 
     private final ApplicationEventPublisher eventPublisher;
+    private final PaymentAccountRepository paymentAccountRepository;
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final OrderRepository orderRepository;
@@ -53,7 +54,7 @@ public class EventService {
 
 
     @Autowired
-    public EventService(EventRepository eventRepository, UserRepository userRepository, OrderRepository orderRepository, EmailBroadcastHistoryRepository emailBroadcastHistoryRepository, GenericMapper mapper, OrganizationMemberRepository organizationMemberRepository, OrganizationRepository organizationRepository, FileService fileService, AttendeeTicketRepository attendeeTicketRepository, CategoryRepository categoryRepository, SubEventRepository subEventRepository, TicketTierRepository ticketTierRepository, DiscountCodeRepository discountCodeRepository, LandingPageRepository landingPageRepository, EmailService emailService, SponsorRepository sponsorRepository , ApplicationEventPublisher eventPublisher) {
+    public EventService(EventRepository eventRepository, UserRepository userRepository, OrderRepository orderRepository, EmailBroadcastHistoryRepository emailBroadcastHistoryRepository, GenericMapper mapper, OrganizationMemberRepository organizationMemberRepository, OrganizationRepository organizationRepository, FileService fileService, AttendeeTicketRepository attendeeTicketRepository, CategoryRepository categoryRepository, SubEventRepository subEventRepository, TicketTierRepository ticketTierRepository, DiscountCodeRepository discountCodeRepository, LandingPageRepository landingPageRepository, EmailService emailService, SponsorRepository sponsorRepository , ApplicationEventPublisher eventPublisher, PaymentAccountRepository paymentAccountRepository) {
         this.eventRepository = eventRepository;
         this.userRepository = userRepository;
         this.orderRepository = orderRepository;
@@ -71,6 +72,7 @@ public class EventService {
         this.emailService = emailService;
         this.sponsorRepository = sponsorRepository;
         this.eventPublisher = eventPublisher;
+        this.paymentAccountRepository = paymentAccountRepository;
     }
 
     // =========================================================
@@ -420,6 +422,13 @@ public class EventService {
         // 2. Check if they have built a landing page
         if (landingPageRepository.findByEventId(eventId).isEmpty()) {
             throw new RuntimeException("Cannot publish: You must design a landing page first.");
+        }
+
+        // 3. Paid events need a payment method
+        boolean paid = ticketTierRepository.findByEventId(eventId).stream()
+                .anyMatch(tier -> tier.getPrice().signum() > 0);
+        if (paid && !paymentAccountRepository.existsByOrganizationIdAndActiveTrue(event.getOrganizationId())) {
+            throw new RuntimeException("PAYMENT_SETUP_REQUIRED: Add your Safepay keys before publishing.");
         }
 
         event.setStatus(EventStatus.PUBLISHED); // Assuming status is a String or Enum

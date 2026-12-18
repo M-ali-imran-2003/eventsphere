@@ -59,6 +59,8 @@ public final class RateLimitRules {
             rule("device-token", null, KeyBy.USER, 30, MINUTE, "/api/users/device-token/**"),
             rule("ticket-transfer", "POST", KeyBy.USER, 10, MINUTE, "/api/attendee/tickets/transfer-ticket/*"),
 
+            rule("public-checkout-status", "GET", KeyBy.IP, 60, MINUTE, "/api/public/checkout/status"),
+
             // ---------- Safety net for every logged-in user ----------
             rule("api-default", null, KeyBy.USER, 300, MINUTE, "/api/**")
     );
