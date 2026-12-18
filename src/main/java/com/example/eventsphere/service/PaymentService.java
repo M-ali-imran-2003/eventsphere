@@ -66,6 +66,15 @@ public class PaymentService {
         return orderRepository.findById(order.getId()).orElseThrow();
     }
 
+        /** Webhooks for trackers we don't know (for example Safepay's test button) are ignored. */
+    public void confirmFromWebhook(String tracker) {
+        if (tracker.isBlank() || orderRepository.findByTransactionReference(tracker).isEmpty()) {
+            log.warn("Ignoring webhook for unknown tracker '{}'", tracker);
+            return;
+        }
+        confirm(tracker);
+    }
+
     /** Creates the buyer, tickets and wallet record. Only call for a paid or free order. */
     public void fulfil(UUID orderId) {
         tx.executeWithoutResult(t -> {
