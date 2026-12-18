@@ -10,24 +10,24 @@ import org.springframework.web.bind.annotation.*;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/organization/{organizationId}/payment-settings")
+@RequestMapping("/api/organization/{organizationId}")
 @PreAuthorize("hasRole('ORGANIZER')")
 @RequiredArgsConstructor
 public class PaymentSettingsController {
 
     private final PaymentSettingsService service;
 
-    @GetMapping
+    @GetMapping("/get-payment-settings")
     public PaymentSettingsResponse get(@PathVariable UUID organizationId) {
         return service.get(organizationId);
     }
 
-    @PutMapping
+    @PutMapping("/save-payment-settings")
     public PaymentSettingsResponse save(@PathVariable UUID organizationId, @RequestBody PaymentSettingsRequest request) {
         return service.save(organizationId, request);
     }
 
-    @DeleteMapping
+    @DeleteMapping("/remove-payment-settings")
     public void remove(@PathVariable UUID organizationId) {
         service.remove(organizationId);
     }
