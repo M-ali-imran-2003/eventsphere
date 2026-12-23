@@ -1288,4 +1288,9 @@ public class EventService {
             );
         }
     }
+
+    public List<EmailBroadcastHistory> getBroadcastHistory(UUID eventId) {
+    verifyEventOwnership(eventId, Objects.requireNonNull(SecurityUtil.getCurrentUser()));
+    return emailBroadcastHistoryRepository.findByEventIdOrderBySentAtDesc(eventId);
+}
 }
