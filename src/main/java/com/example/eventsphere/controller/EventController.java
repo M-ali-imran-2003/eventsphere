@@ -305,8 +305,7 @@ public class EventController {
     @PreAuthorize("hasRole('ORGANIZER')")
     @GetMapping("/get-all-broadcasts/{eventId}")
     public ResponseEntity<List<EmailBroadcastHistory>> getBroadcastHistory(@PathVariable UUID eventId) {
-        List<EmailBroadcastHistory> history = emailBroadcastHistoryRepository.findByEventIdOrderBySentAtDesc(eventId);
-        return ResponseEntity.ok(history);
+        return ResponseEntity.ok(eventService.getBroadcastHistory(eventId));
     }
 
     @PreAuthorize("hasRole('ORGANIZER')")
