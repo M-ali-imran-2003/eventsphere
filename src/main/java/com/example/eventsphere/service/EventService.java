@@ -16,7 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import com.example.eventsphere.event.EventReminderEvent;
 import com.example.eventsphere.event.RagIndexRequestedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -1231,6 +1231,10 @@ public class EventService {
                         "EventSphere: " + event.getTitle() + " starts in 24 hours!",
                         "Hi there,\n\nGet ready! " + event.getTitle() + " is exactly 24 hours away.\nVenue: " + event.getVenue());
             }
+            // Skip if the 2h reminder is about to fire, to avoid two pushes at once.
+            if (event.getStartDateTime().isAfter(now.plusHours(2))) {
+                publishReminder(event, 24);
+            }
             // UPDATE DB: Mark as sent so we never spam them again!
             event.set24HourReminderSent(true);
             eventRepository.save(event);
@@ -1250,6 +1254,7 @@ public class EventService {
                         "URGENT: " + event.getTitle() + " starts in 2 hours!",
                         "Hi there,\n\nIt's almost time! " + event.getTitle() + " begins in less than 2 hours.\nHave your QR codes ready at the gate!");
             }
+            publishReminder(event, 2);
             // UPDATE DB: Mark as sent!
             event.set2HourReminderSent(true);
             eventRepository.save(event);
@@ -1293,4 +1298,11 @@ public class EventService {
     verifyEventOwnership(eventId, Objects.requireNonNull(SecurityUtil.getCurrentUser()));
     return emailBroadcastHistoryRepository.findByEventIdOrderBySentAtDesc(eventId);
 }
+    private void publishReminder(Event event, int hours) {
+        if (event.getStatus() == EventStatus.CANCELLED) {
+            return;
+        }
+        eventPublisher.publishEvent(new EventReminderEvent(
+                event.getId(), event.getTitle(), event.getStartDateTime(), hours));
+    }
 }

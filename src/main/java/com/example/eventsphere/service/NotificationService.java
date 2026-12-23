@@ -15,7 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-
+import com.example.eventsphere.entity.Event;
+import com.example.eventsphere.repository.EventRepository;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -42,12 +43,15 @@ public class NotificationService {
     private final FirebaseMessagingHolder firebase;
     private final DeviceTokenRepository deviceTokenRepository;
     private final String androidChannelId;
+    private final EventRepository eventRepository;
 
     public NotificationService(FirebaseMessagingHolder firebase,
                                DeviceTokenRepository deviceTokenRepository,
+                               EventRepository eventRepository,
                                @Value("${fcm.android-channel-id:eventsphere_default}") String androidChannelId) {
         this.firebase = firebase;
         this.deviceTokenRepository = deviceTokenRepository;
+        this.eventRepository = eventRepository;
         this.androidChannelId = androidChannelId;
     }
 
@@ -112,6 +116,7 @@ public class NotificationService {
             }
 
             Map<String, String> payload = sanitizeData(data);
+            addEventImage(payload);
             int sent = 0;
             for (int from = 0; from < tokens.size(); from += FCM_MAX_TOKENS_PER_BATCH) {
                 List<String> batch = tokens.subList(from, Math.min(from + FCM_MAX_TOKENS_PER_BATCH, tokens.size()));
@@ -136,6 +141,7 @@ public class NotificationService {
                 .setNotification(Notification.builder()
                         .setTitle(title == null ? "EventSphere" : title)
                         .setBody(body == null ? "" : body)
+                        .setImage(data.get("imageUrl"))
                         .build())
                 .putAllData(data)
                 .setAndroidConfig(AndroidConfig.builder()
@@ -215,5 +221,19 @@ public class NotificationService {
 
     private String tail(String token) {
         return token.length() <= 6 ? token : token.substring(token.length() - 6);
+    }
+    private void addEventImage(Map<String, String> payload) {
+        String eventId = payload.get("eventId");
+        if (eventId == null) {
+            return;
+        }
+        try {
+            eventRepository.findById(UUID.fromString(eventId))
+                    .map(Event::getImageUrl)
+                    .filter(url -> url.startsWith("https://"))
+                    .ifPresent(url -> payload.put("imageUrl", url));
+        } catch (Exception e) {
+            log.warn("Could not attach event image: {}", e.getMessage());
+        }
     }
 }
