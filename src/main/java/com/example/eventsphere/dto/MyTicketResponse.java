@@ -22,4 +22,7 @@ public class MyTicketResponse {
     private String assignedEmail;
     private String qrCodeHash;
     private boolean isCheckedIn;
+    private String address;
+    private Double latitude;
+    private Double longitude;
 }

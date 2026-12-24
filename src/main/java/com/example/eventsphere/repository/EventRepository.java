@@ -133,7 +133,10 @@ public interface EventRepository extends JpaRepository<Event, UUID> {
             e.city,
             e.state,
             e.country,
-            e.tags
+                        e.tags,
+                            e.endDateTime,
+                            e.address,
+                            e.location
         )
         FROM Event e
         JOIN Organization o ON e.organizationId = o.id
