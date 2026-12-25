@@ -22,6 +22,8 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.xhtmlrenderer.pdf.ITextRenderer;
@@ -296,6 +298,9 @@ public class TicketService {
         if (ticket.isTransferred()) {
             throw new RuntimeException("This ticket has already been transferred once and cannot be transferred again.");
         }
+        if (ticket.isCheckedIn()) {
+            throw new RuntimeException("This ticket has already been checked in and cannot be transferred.");
+        }
 
         // Log the old email so we can send them a confirmation
         String oldEmail = ticket.getAssignedEmail();
@@ -306,13 +311,25 @@ public class TicketService {
         ticket.setAssignedEmail(request.getNewEmail());
         ticket.setAssignedPhone(request.getNewPhone());
         ticket.setTransferred(true); // Lock it forever!
-
+        // New QR code, so the old owner's PDF stops working.
+        ticket.setQrCodeHash(UUID.randomUUID().toString());
         ticketRepository.saveAndFlush(ticket);
 
         // TRIGGER THE EMAILS (This should be your @Async email method)
         // 1. Email the old owner saying "Your ticket was transferred"
         // 2. Email the PDF to the newAssignedEmail
-        self.sendTransferEmailsAsync(ticket, oldEmail);
+        // Send after commit: PDF creation temporarily overwrites qrCodeHash,
+        // and that must never be saved to the database.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    self.sendTransferEmailsAsync(ticket, oldEmail);
+                }
+            });
+        } else {
+            self.sendTransferEmailsAsync(ticket, oldEmail);
+        }
 
         return "Ticket successfully transferred to " + request.getNewEmail();
     }
